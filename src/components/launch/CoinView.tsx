@@ -22,6 +22,7 @@ import { PriceChart } from './PriceChart';
 import { Ticker } from './Ticker';
 import { ago, bsv, graduated, mcapSats, pct, priceSats, short, usd, useBsvUsd, useNow, usePoll, useWatchlist, type BoardCoin, type Trade } from './data';
 import { useLaunchWallet } from './useLaunchWallet';
+import { RegionNotice, useTradeRegion } from './RegionNotice';
 
 type Coin = {
   slot: string;
@@ -70,6 +71,7 @@ function soldAt(trades: Trade[], now: number, ms: number) {
 export function CoinView({ id, presetUsd = null }: { id: string; presetUsd?: number | null }) {
   const { wallet, open, busy, chooserEl } = useLaunchWallet();
   const rate = useBsvUsd();
+  const region = useTradeRegion();
   const [data, refreshCoin] = usePoll<{ coin?: Coin; reserves?: Reserves; indexed?: boolean | null; holders?: number | null; error?: string }>(`/api/launch/coin?token=${id}`, 5000, {});
   const [tr, refreshTrades] = usePoll<{ trades: Trade[] }>(`/api/launch/trades?token=${id}&limit=1000`, 5000, { trades: [] });
   const [board] = usePoll<{ coins: BoardCoin[]; feed: Trade[] }>('/api/launch/coins', 8000, { coins: [], feed: [] });
@@ -201,7 +203,11 @@ export function CoinView({ id, presetUsd = null }: { id: string; presetUsd?: num
 
       <aside className="flex flex-col gap-3">
         {c.earn_url && <EarnPanel c={c} />}
-        {!trading ? null : (
+        {!trading || region === 'checking' ? null : region === 'blocked' ? (
+          <section className="panel">
+            <RegionNotice />
+          </section>
+        ) : (
         <TradePanel
           presetUsd={presetUsd}
           indexed={data.indexed ?? null}
