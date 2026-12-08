@@ -11,7 +11,7 @@
 5. **Threshold.** A buyback runs when `free ≥ 100,000` sats (`BUYBACK_MIN`, `src/lib/launch/burn.ts`). The spend is capped so the price moves at most ~2% (`buybackSpend`, `burn.ts`), which is the same formula as before, now unit-tested. Nothing runs below 10,000 sats.
 6. **The transaction** (`vault.ts:135-218`). It leases the pool, which stops anyone else trading that coin. Then it builds one transaction:
    - Inputs: pool token UTXO, pool reserve UTXO, every confirmed vault UTXO.
-   - Outputs: **burn output** (`tokenOut(id, tokens, BURN_ADDRESS)`, 1 sat, `vault.ts:168`), pool token change, reserve (+curveSats), house 0.70%, GorillaPool index fund fee, vault change.
+   - Outputs: **burn output** (`tokenOut(id, tokens, BURN_ADDRESS)`, 1 sat, `vault.ts:168`), pool token change, reserve (+curveSats), GorillaPool index fund fee, vault change.
 
    So the buyback really does buy on the curve: the reserve grows by `curveSats` and `sold` moves forward by the quoted tokens. Those tokens leave the pool to the burn output in the same transaction. There is no route fee on a buyback (`vault.ts:183`).
 7. **Booking.** `tokenblaster_launch_commit` with `side: 'burn'`, `mm: true` writes a trades row (so burns already appear in `/api/launch/trades` and the board feed). Then `tokenblaster_launch_payout(kind 'buyback')` inserts a payouts row and adds the tokens to `coins.burned` (`db/008_launchpad_vault.sql:50-59`).

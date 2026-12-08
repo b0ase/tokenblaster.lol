@@ -13,8 +13,13 @@ export const T0 = BigInt(1_073_000_000); // virtual token reserve
 export const K = V0 * T0;
 export const GRAD_SOLD = BigInt(793_100_000);
 
-/** Fees, in basis points of the BSV side of a trade. */
-export const HOUSE_BPS = BigInt(70); // 0.70% to TokenBlaster
+/**
+ * Fees, in basis points of the BSV side of a trade. HOUSE_BPS is 0 (owner, 8 Dec 2026): TokenBlaster/bCorp
+ * takes no cut of curve trades between users. A trade has no house output at all (route.ts and vault.ts
+ * add none); the DB keeps `house_fee`, recorded as 0. bWalletX checks the same maths
+ * (yours-mobile src/mobile/market/launchpad/curve.ts): change only together.
+ */
+export const HOUSE_BPS = BigInt(0);
 export const ROUTE_BPS = BigInt(30); // 0.30% to the coin's route (creator, split, holders, buyback)
 export const LAUNCH_FEE = 25_000; // sats, once, in the launch transaction
 export const INDEX_FEE = 1_000; // sats per token output, to the token's GorillaPool fund address

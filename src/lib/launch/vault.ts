@@ -13,7 +13,7 @@ import { BURN_ADDRESS } from '../gun';
 import { BUYBACK_MIN, bookBroadcastBurn, burnStats, buybackSpend } from './burn';
 import { INDEX_FEE, INDEX_THRESHOLD, quoteBuy } from './curve';
 import { p2pkh, tokenOut } from './shape';
-import { HOUSE, broadcast, compactBeef, fundAddressOf, poolAddress, poolKey, rpc, type CoinRow } from './server';
+import { broadcast, compactBeef, fundAddressOf, poolAddress, poolKey, rpc, type CoinRow } from './server';
 import { caps, underCap } from './guard';
 import { vaultOutflowToday } from './limits';
 
@@ -181,7 +181,7 @@ async function buyback(c: VaultCoin, utxos: Utxo[], vaultKey: PrivateKey, free: 
     }
     const reserveIdx = tx.outputs.length;
     tx.addOutput({ lockingScript: Script.fromHex(p2pkh(row.reserve_address)), satoshis: Number(reserveAfter) });
-    if (q.houseFee > BigInt(0)) tx.addOutput({ lockingScript: Script.fromHex(p2pkh(HOUSE)), satoshis: Number(q.houseFee) });
+    // No house output on a buyback either (HOUSE_BPS is 0 since 8 Dec 2026).
     let fundOwed = Number(row.fund_owed) + (tokenAfter > BigInt(0) ? 2 : 1) * INDEX_FEE;
     if (fundAddress) {
       const pay = Math.min(fundOwed, 5 * INDEX_FEE);

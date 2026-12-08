@@ -4,10 +4,11 @@
  * fixed outputs; the wallet adds its own inputs and its change after them.
  *
  * Buy:  in  [pool tokens, pool BSV?, …wallet]  out [tokens → buyer, tokens → pool?, BSV → pool,
- *                                                  house fee, route fee?, index fund?, …wallet change]
+ *                                                  route fee?, index fund?, …wallet change]
  * Sell: in  [pool tokens, pool BSV, …seller's tokens, …wallet]
- *       out [tokens → pool, BSV → pool, house fee, route fee?, index fund?, …seller's token change,
+ *       out [tokens → pool, BSV → pool, route fee?, index fund?, …seller's token change,
  *            …wallet change (this is where the seller's BSV lands)]
+ * There is no house fee output (HOUSE_BPS 0 since 8 Dec 2026); `quote.houseFee` is always "0".
  */
 import { P2PKH, Transaction, Utils } from '@bsv/sdk';
 import { bsv21 } from '../gun';

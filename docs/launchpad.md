@@ -6,7 +6,8 @@ Our answer to MEMEPOOL (txblaster.xyz/memepool). Same curve, cheaper, and every 
 - 1,000,000,000 tokens, 0 decimals, all minted into the pool at launch. Virtual reserves 1 BSV / 1.073B tokens:
   start ≈0.093 sats/token (0.93 BSV mcap), graduates at 793.1M sold (≈2.83 BSV in the pool, 13.7 BSV mcap).
   Keeps trading on the same curve after graduation.
-- 1.0% of the BSV side: 0.70% house (`NEXT_PUBLIC_TB_HOUSE_ADDRESS`), 0.30% to the coin's signed route.
+- 0.30% of the BSV side, to the coin's signed route. No house fee on trades (`HOUSE_BPS` 0, owner, 8 Dec 2026; was 0.70% to
+  `NEXT_PUBLIC_TB_HOUSE_ADDRESS`): a trade has no house output, and `house_fee` in the ledger records 0.
   Launch 25,000 sats + 0.1 BSV index money. Index fund 1,000 sats per token output (max 5,000 per trade). Buys 0.0001–20 BSV.
 - GorillaPool only indexes ("includes") a BSV-21 token once its fund reaches 0.1 BSV (10,000,000 sats); before that wallets
   can't see transfers and sells can't be verified. So the launch pays 0.1 BSV to the coin's `index` key, and
