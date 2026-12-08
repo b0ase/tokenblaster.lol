@@ -4,7 +4,7 @@ import { GRADUATE_AT, tradingOf } from '@/lib/launch/receipts';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { presetBsv } from '@/lib/buyPreset';
-import { GRAD_SOLD, MAX_BUY, MIN_BUY, SUPPLY, fmtTokens, quoteBuy, quoteSell } from '@/lib/launch/curve';
+import { GRAD_SOLD, HOUSE_BPS, MAX_BUY, MIN_BUY, ROUTE_BPS, SUPPLY, fmtTokens, quoteBuy, quoteSell } from '@/lib/launch/curve';
 import { burnStats, fmtBurn } from '@/lib/launch/burn';
 import { trade } from '@/lib/launch/client';
 import { ROUTES } from '@/lib/launch/shape';
@@ -56,6 +56,8 @@ type Coin = {
 };
 
 const WOC = 'https://whatsonchain.com';
+/** The whole trading fee (0.30% to the coin's route; the house share is 0). */
+const FEE_PCT = `${(Number(HOUSE_BPS + ROUTE_BPS) / 100).toFixed(2)}%`;
 const WINDOWS = [
   ['5M', 300_000],
   ['1H', 3_600_000],
@@ -807,7 +809,7 @@ function TradePanel({ coin, icon, wallet, onConnect, rate, onDone, indexed, pres
                 <>
                   <span className="text-muted">You get</span>
                   <span className="text-right text-hot">{side === 'buy' ? `${Number(q.tokens).toLocaleString()} $${coin.sym}` : `${bsv(Number(q.userSats))}${rate ? ` (${usd(Number(q.userSats), rate)})` : ''}`}</span>
-                  <span className="text-muted">Fees (1.0%)</span><span className="text-right">{bsv(Number(q.houseFee + q.routeFee))}</span>
+                  <span className="text-muted">Fees ({FEE_PCT})</span><span className="text-right">{bsv(Number(q.houseFee + q.routeFee))}</span>
                   <span className="text-muted">Price after</span><span className="text-right">{priceSats(Number(q.soldAfter)).toPrecision(4)} sats</span>
                 </>
               ) : (
@@ -859,7 +861,7 @@ function TradePanel({ coin, icon, wallet, onConnect, rate, onDone, indexed, pres
               <span className="text-muted">Out of the curve</span><span>{bsv(Number(q.curveSats))}</span>
             </>
           )}
-          <span className="text-muted">Fees (1.0%)</span><span>{bsv(Number(q.houseFee + q.routeFee))}</span>
+          <span className="text-muted">Fees ({FEE_PCT})</span><span>{bsv(Number(q.houseFee + q.routeFee))}</span>
           <span className="text-muted">Index + network</span><span>~2,000–5,000 sats + a few hundred</span>
           <span className="text-muted">Price after</span><span>{priceSats(Number(q.soldAfter)).toPrecision(4)} sats</span>
         </div>

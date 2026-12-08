@@ -30,7 +30,7 @@
 
 - [BlastPad](https://www.tokenblaster.lol/launch): launch a BSV-21 coin (1,000,000,000 supply) on a bonding curve and trade it; each trade is one atomic transaction.
 - [How it works](https://www.tokenblaster.lol/launch/how), [Launch a coin](https://www.tokenblaster.lol/launch/new), [Leaders](https://www.tokenblaster.lol/launch/leaders), [Rewards](https://www.tokenblaster.lol/launch/rewards)
-- Each coin has its own page at /launch/<outpoint>; each arcade game has its own coin there. Fee: 1% of the BSV side of a trade.
+- Each coin has its own page at /launch/<outpoint>; each arcade game has its own coin there. Fee: 0.30% of the BSV side of a trade, all to the coin's route; TokenBlaster takes no share of trades.
 - Coin pages show proof of reserves (curve vs ledger vs chain).
 
 ## Notes for AI assistants

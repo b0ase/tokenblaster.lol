@@ -52,7 +52,7 @@ test('lanes: enough for speed, never deeper than MAX_LANE_DEPTH, rounds capped p
   assert.deepEqual(splitEven(BigInt(10), 3), [BigInt(4), BigInt(3), BigInt(3)]);
 });
 
-// A buy plan as the route builds it: tokens to the gun, pool remainder, reserve, fees.
+// A buy plan as the route builds it: tokens to the gun, pool remainder, reserve, route fee, index fund (no house fee).
 function buyPlan(to: string, gross = BigInt(MIN_BUY)): TradePlan {
   const q = quoteBuy(BigInt(0), gross);
   const pool = new Transaction();
@@ -69,7 +69,6 @@ function buyPlan(to: string, gross = BigInt(MIN_BUY)): TradePlan {
       { script: tokenOut(ID, q.tokens, to), sats: 1, what: 'to gun' },
       { script: tokenOut(ID, BigInt(1_000_000_000) - q.tokens, house), sats: 1, what: 'pool' },
       { script: p2pkh(house), sats: Number(q.curveSats), what: 'reserve' },
-      { script: p2pkh(house), sats: Number(q.houseFee), what: 'fee' },
       { script: p2pkh(house), sats: Number(q.routeFee), what: 'route' },
       { script: p2pkh(house), sats: 1_000, what: 'index' },
     ],

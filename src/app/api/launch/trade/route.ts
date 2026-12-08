@@ -11,7 +11,7 @@ import { GRAD_SOLD, INDEX_FEE, MAX_BUY, MIN_BUY, quoteBuy, quoteSell } from '@/l
 import { bsv20Json, matchesPlan, p2pkh, tokenOut, type OutSpec, type TradePlan } from '@/lib/launch/shape';
 import { NO_TRADE, tradeRefusal } from '@/lib/launch/receipts';
 import { receiptsIssued } from '@/lib/launch/receiptsIssued';
-import { HOUSE, broadcast, compactBeef, configured, fundAddressOf, indexedTokenAmt, launchSigningOff, poolKey, rpc, signInput, spentBy, type CoinRow } from '@/lib/launch/server';
+import { broadcast, compactBeef, configured, fundAddressOf, indexedTokenAmt, launchSigningOff, poolKey, rpc, signInput, spentBy, type CoinRow } from '@/lib/launch/server';
 import { LockBudget, RateLimiter, caps, clientIp, underCap } from '@/lib/launch/guard';
 import { reserveOutflowToday } from '@/lib/launch/limits';
 import { GATED_TRADE_STEPS, regionRefusal } from '@/lib/launch/region';
@@ -185,7 +185,8 @@ async function prepare(b: Record<string, unknown>, ip: string) {
       outputs.push({ script: p2pkh(row.reserve_address), sats: Number(reserveAfter), what: 'the pool’s BSV after paying you' });
       tokenOuts = 1 + (allowed > BigInt(0) ? 1 : 0);
     }
-    if (q.houseFee > BigInt(0)) outputs.push({ script: p2pkh(HOUSE), sats: Number(q.houseFee), what: 'TokenBlaster fee (0.70%)' });
+    // No house output (owner, 8 Dec 2026): TokenBlaster takes nothing from a trade. quote.houseFee stays in the
+    // plan, always "0", because bWalletX checks the field.
     if (q.routeFee > BigInt(0)) outputs.push({ script: p2pkh(routeTo), sats: Number(q.routeFee), what: row.route.kind === 'creator' ? 'creator fee (0.30%)' : 'coin vault (0.30%)' });
     let indexFee = 0;
     let fundOwedAfter = Number(row.fund_owed) + tokenOuts * INDEX_FEE;
