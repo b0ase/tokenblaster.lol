@@ -13,6 +13,7 @@ import { bsv20Json, launchMessage, p2pkh, validRoute } from '@/lib/launch/shape'
 import { HOUSE, broadcast, compactBeef, configured, poolAddress, rpc } from '@/lib/launch/server';
 import { forwardIndexFund } from '@/lib/launch/vault';
 import { launchPaymail } from '@/lib/launch/launchedBy';
+import { GATED_LAUNCH_STEPS, regionRefusal } from '@/lib/launch/region';
 
 export const dynamic = 'force-dynamic';
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
@@ -40,6 +41,10 @@ export async function POST(req: Request) {
   } catch {
     return bad('Bad request.');
   }
+  // Region gate (src/lib/launch/region.ts): launching opens a curve market, so no new launch (prepare) from the UK or an
+  // unknown country. Commit stays open: by then the creator's wallet has broadcast the launch tx.
+  const blocked = regionRefusal(req, b.step, GATED_LAUNCH_STEPS);
+  if (blocked) return blocked;
   try {
     const f = fields(b);
     if (b.step === 'prepare') {

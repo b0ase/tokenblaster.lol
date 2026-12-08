@@ -8,6 +8,7 @@ import { ROUTES, type Route } from '@/lib/launch/shape';
 import { getBarWallet } from '@/lib/walletBar';
 import { LaunchNav } from './LaunchNav';
 import { useLaunchWallet } from './useLaunchWallet';
+import { RegionNotice, useTradeRegion } from './RegionNotice';
 
 /** Square-crop and shrink the picture to a 512px WebP (keeps the inscription small and cheap). */
 /** Ready-made coins for /launch/new?preset=<key> (owner, 25 Oct): fills the form; the creator still checks, ticks and signs. */
@@ -40,6 +41,7 @@ async function prepImage(file: File): Promise<{ bytes: Uint8Array; type: string;
 export function LaunchForm() {
   const router = useRouter();
   const { wallet, open, busy: connecting, chooserEl } = useLaunchWallet();
+  const region = useTradeRegion();
   const [sym, setSym] = useState('');
   const [name, setName] = useState('');
   const [about, setAbout] = useState('');
@@ -89,6 +91,7 @@ export function LaunchForm() {
   const ready = /^[A-Z0-9]{2,12}$/.test(sym) && name.trim() && image && signed && (kind !== 'split' || Math.abs(splitTotal - 100) < 0.001);
 
   const go = async () => {
+    if (region !== 'allowed') return;
     if (!wallet) return open();
     if (!image) return;
     setBusy(true);
@@ -167,10 +170,11 @@ export function LaunchForm() {
           I understand that launching is a real BSV transaction from my wallet, that I sign the coin’s ticker, image, addresses and fee route with my wallet key, and that
           memecoins are toys that can go to zero.
         </label>
-        <button className="btn btn-fire" data-launch-button={wallet ? 'launch' : 'connect'} disabled={busy || (Boolean(wallet) && !ready)} onClick={go}>
+        {region === 'blocked' && <RegionNotice />}
+        <button className="btn btn-fire" data-launch-button={wallet ? 'launch' : 'connect'} disabled={busy || region !== 'allowed' || (Boolean(wallet) && !ready)} onClick={go}>
           {busy ? 'Approve in your wallet…' : wallet ? `Launch $${sym || 'COIN'} (${((LAUNCH_FEE + INDEX_LAUNCH) / 1e8).toFixed(5)} BSV + network fee)` : 'Connect wallet'}
         </button>
-        {wallet && !ready && !busy && (
+        {region === 'allowed' && wallet && !ready && !busy && (
           <p className="text-xs text-muted" data-launch-missing>
             {!/^[A-Z0-9]{2,12}$/.test(sym) ? 'Add a ticker (2–12 letters or digits).' : !name.trim() ? 'Add a name.' : !image ? 'Add an image.' : !signed ? 'Tick the box above to launch.' : 'The split must add up to 100%.'}
           </p>

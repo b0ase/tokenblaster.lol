@@ -14,6 +14,7 @@ import { receiptsIssued } from '@/lib/launch/receiptsIssued';
 import { HOUSE, broadcast, compactBeef, configured, fundAddressOf, indexedTokenAmt, launchSigningOff, poolKey, rpc, signInput, spentBy, type CoinRow } from '@/lib/launch/server';
 import { LockBudget, RateLimiter, caps, clientIp, underCap } from '@/lib/launch/guard';
 import { reserveOutflowToday } from '@/lib/launch/limits';
+import { GATED_TRADE_STEPS, regionRefusal } from '@/lib/launch/region';
 
 export const dynamic = 'force-dynamic';
 const LEASE_SECS = 90;
@@ -53,6 +54,10 @@ export async function POST(req: Request) {
   } catch {
     return bad('Bad request.');
   }
+  // Region gate (src/lib/launch/region.ts): no new trade (prepare/sign) from the UK or an unknown country. Commit and
+  // cancel stay open so a trade the wallet already signed can finish.
+  const blocked = regionRefusal(req, body.step, GATED_TRADE_STEPS);
+  if (blocked) return blocked;
   // Play-to-earn coins: $TERRORNODE is earned by playing until it graduates (GRADUATE_AT receipts issued), then it trades.
   const token = String(body.token ?? '');
   if (NO_TRADE.has(token)) {
