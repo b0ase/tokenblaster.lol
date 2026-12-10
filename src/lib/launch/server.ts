@@ -17,6 +17,9 @@ export const HOUSE = process.env.NEXT_PUBLIC_TB_HOUSE_ADDRESS ?? '';
 const ARC_URL = 'https://arc.gorillapool.io';
 const GP = 'https://ordinals.gorillapool.io/api';
 const WOC = 'https://api.whatsonchain.com/v1/bsv/main';
+// Outside indexers (WhatsOnChain, GorillaPool) get 4 s per request, as in lib/wocServer.ts, so a stalled one
+// fails fast into the fallback below instead of hanging the request until the function times out.
+const OUTSIDE_MS = 4000;
 
 export const configured = () => Boolean(URL_ && ANON && SECRET && WIF && /^1/.test(HOUSE));
 
@@ -96,30 +99,30 @@ export async function broadcast(tx: Transaction): Promise<string> {
   const ok = arcAccepted(r);
   if (!ok) {
     // THIS txid already in the mempool (e.g. via the wallet) is fine; a competing tx never has our txid.
-    const seen = await fetch(`${WOC}/tx/hash/${txid}`).then((x) => x.ok).catch(() => false);
+    const seen = await fetch(`${WOC}/tx/hash/${txid}`, { signal: AbortSignal.timeout(OUTSIDE_MS) }).then((x) => x.ok).catch(() => false);
     if (!seen) throw new Error(`The network refused the trade: ${(r as { description?: string }).description ?? JSON.stringify(r).slice(0, 200)}`);
   }
-  fetch(`${WOC}/tx/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ txhex: tx.toHex() }) }).catch(() => undefined);
+  fetch(`${WOC}/tx/raw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ txhex: tx.toHex() }), signal: AbortSignal.timeout(10_000) }).catch(() => undefined);
   return txid;
 }
 
 /** The token's GorillaPool indexer fund address (known once the indexer has seen the deploy). */
 export async function fundAddressOf(tokenId: string): Promise<string | null> {
-  const r = await fetch(`${GP}/bsv20/id/${tokenId}`, { cache: 'no-store' }).catch(() => null);
+  const r = await fetch(`${GP}/bsv20/id/${tokenId}`, { cache: 'no-store', signal: AbortSignal.timeout(OUTSIDE_MS) }).catch(() => null);
   if (!r?.ok) return null;
-  const j = (await r.json()) as { fundAddress?: string };
-  return j.fundAddress ?? null;
+  const j = (await r.json().catch(() => null)) as { fundAddress?: string } | null;
+  return j?.fundAddress ?? null;
 }
 
 /** Is this token coin valid in the BSV-21 index, and how many tokens of `id` does it hold? */
 export async function indexedTokenAmt(outpoint: string, id: string): Promise<bigint | null> {
   // /txos says who owns the coin and which token it claims, but never its validation status;
   // the owner's token list does (status 1 = valid, 0 = pending, -1 = invalid).
-  const r = await fetch(`${GP}/txos/${outpoint}?script=false`, { cache: 'no-store' }).catch(() => null);
+  const r = await fetch(`${GP}/txos/${outpoint}?script=false`, { cache: 'no-store', signal: AbortSignal.timeout(OUTSIDE_MS) }).catch(() => null);
   if (!r?.ok) return null;
-  const j = (await r.json()) as { owner?: string; data?: { bsv20?: { id?: string } } };
-  if (!j.owner || j.data?.bsv20?.id !== id) return null;
-  const list = await fetch(`${GP}/bsv20/${j.owner}/id/${id}`, { cache: 'no-store' })
+  const j = (await r.json().catch(() => null)) as { owner?: string; data?: { bsv20?: { id?: string } } } | null;
+  if (!j?.owner || j.data?.bsv20?.id !== id) return null;
+  const list = await fetch(`${GP}/bsv20/${j.owner}/id/${id}`, { cache: 'no-store', signal: AbortSignal.timeout(OUTSIDE_MS) })
     .then((x) => (x.ok ? (x.json() as Promise<{ outpoint: string; amt: string | number; status: number }[]>) : null))
     .catch(() => null);
   const coin = list?.find((c) => c.outpoint === outpoint);
@@ -135,7 +138,7 @@ export async function compactBeef(beefHex: string, txids: string[]): Promise<str
   try {
     const fresh = new Beef();
     for (const t of new Set(txids)) {
-      const r = await fetch(`${WOC}/tx/${t}/beef`, { cache: 'no-store' });
+      const r = await fetch(`${WOC}/tx/${t}/beef`, { cache: 'no-store', signal: AbortSignal.timeout(OUTSIDE_MS) });
       if (!r.ok) return beefHex;
       fresh.mergeBeef(Beef.fromString((await r.text()).trim(), 'hex'));
     }
@@ -148,7 +151,7 @@ export async function compactBeef(beefHex: string, txids: string[]): Promise<str
 /** Which tx spent this outpoint, if WhatsOnChain knows. */
 export async function spentBy(outpoint: string): Promise<string | null> {
   const [txid, vout] = outpoint.split('_');
-  const r = await fetch(`${WOC}/tx/${txid}/${vout}/spent`, { cache: 'no-store' }).catch(() => null);
+  const r = await fetch(`${WOC}/tx/${txid}/${vout}/spent`, { cache: 'no-store', signal: AbortSignal.timeout(OUTSIDE_MS) }).catch(() => null);
   if (!r?.ok) return null;
   const j = (await r.json().catch(() => null)) as { txid?: string } | null;
   return j?.txid ?? null;
