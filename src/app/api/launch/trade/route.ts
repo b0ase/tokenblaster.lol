@@ -15,6 +15,7 @@ import { broadcast, compactBeef, configured, fundAddressOf, indexedTokenAmt, lau
 import { LockBudget, RateLimiter, caps, clientIp, underCap } from '@/lib/launch/guard';
 import { reserveOutflowToday } from '@/lib/launch/limits';
 import { GATED_TRADE_STEPS, regionRefusal } from '@/lib/launch/region';
+import { NONE, woc } from '@/lib/wocServer';
 
 export const dynamic = 'force-dynamic';
 const LEASE_SECS = 90;
@@ -92,7 +93,9 @@ async function reconcile(token: string) {
   const plan = row.lease_quote as unknown as Stored;
   const spender = row.token_utxo ? await spentBy(row.token_utxo) : null;
   if (spender) {
-    const hex = await fetch(`https://api.whatsonchain.com/v1/bsv/main/tx/${spender}/hex`).then((r) => (r.ok ? r.text() : ''));
+    // Shared WhatsOnChain helper: 4 s per try, 3 tries. 404 (unknown tx) still means "nothing to book".
+    const got = await woc(`/tx/${spender}/hex`, true);
+    const hex = got === NONE ? '' : String(got);
     if (hex) {
       const tx = Transaction.fromHex(hex.trim());
       if (matchesPlan(tx, plan).ok) {
