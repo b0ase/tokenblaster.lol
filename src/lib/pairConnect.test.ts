@@ -95,6 +95,8 @@ const win = {
 win.self = win.top = win;
 g.window = win;
 g.document = { visibilityState: 'visible', addEventListener: () => undefined, removeEventListener: () => undefined };
+// These tests drive the bundled @bwalletx/connect; this stand-in document can't inject the hosted copy (0.9.6+).
+process.env.BWALLETX_CONNECT_HOSTED = 'off';
 g.Event = class {
   constructor(readonly type: string) {}
 };
