@@ -148,11 +148,12 @@ export async function compactBeef(beefHex: string, txids: string[]): Promise<str
   }
 }
 
-/** Which tx spent this outpoint, if WhatsOnChain knows. */
+/** Which tx spent this outpoint; null when WhatsOnChain says none (404). Any other failure throws: it is not "unspent". */
 export async function spentBy(outpoint: string): Promise<string | null> {
   const [txid, vout] = outpoint.split('_');
   const r = await fetch(`${WOC}/tx/${txid}/${vout}/spent`, { cache: 'no-store', signal: AbortSignal.timeout(OUTSIDE_MS) }).catch(() => null);
-  if (!r?.ok) return null;
+  if (r?.status === 404) return null;
+  if (!r?.ok) throw new Error('The chain explorer isn’t answering. Try again in a minute.');
   const j = (await r.json().catch(() => null)) as { txid?: string } | null;
   return j?.txid ?? null;
 }
