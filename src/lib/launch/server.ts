@@ -8,6 +8,7 @@
 import 'server-only';
 import { ARC, Beef, P2PKH, PrivateKey, Transaction } from '@bsv/sdk';
 import { LAUNCH_SIGNERS, arcAccepted, assertSigningOn, signingOff } from './guard';
+import { validTokenAmt } from './tradeCoins';
 
 const URL_ = process.env.SUPABASE_URL;
 const ANON = process.env.SUPABASE_ANON_KEY;
@@ -114,20 +115,10 @@ export async function fundAddressOf(tokenId: string): Promise<string | null> {
   return j?.fundAddress ?? null;
 }
 
-/** Is this token coin valid in the BSV-21 index, and how many tokens of `id` does it hold? */
+/** How many tokens of `id` this exact coin holds, when the BSV-21 index says it is valid and unspent; else null. */
 export async function indexedTokenAmt(outpoint: string, id: string): Promise<bigint | null> {
-  // /txos says who owns the coin and which token it claims, but never its validation status;
-  // the owner's token list does (status 1 = valid, 0 = pending, -1 = invalid).
-  const r = await fetch(`${GP}/txos/${outpoint}?script=false`, { cache: 'no-store', signal: AbortSignal.timeout(OUTSIDE_MS) }).catch(() => null);
-  if (!r?.ok) return null;
-  const j = (await r.json().catch(() => null)) as { owner?: string; data?: { bsv20?: { id?: string } } } | null;
-  if (!j?.owner || j.data?.bsv20?.id !== id) return null;
-  const list = await fetch(`${GP}/bsv20/${j.owner}/id/${id}`, { cache: 'no-store', signal: AbortSignal.timeout(OUTSIDE_MS) })
-    .then((x) => (x.ok ? (x.json() as Promise<{ outpoint: string; amt: string | number; status: number }[]>) : null))
-    .catch(() => null);
-  const coin = list?.find((c) => c.outpoint === outpoint);
-  if (!coin || coin.status !== 1) return null; // pending or invalid
-  return BigInt(coin.amt);
+  const r = await fetch(`${GP}/bsv20/outpoint/${outpoint}`, { cache: 'no-store', signal: AbortSignal.timeout(OUTSIDE_MS) }).catch(() => null);
+  return r?.ok ? validTokenAmt(await r.json().catch(() => null), outpoint, id) : null;
 }
 
 /**
@@ -148,11 +139,13 @@ export async function compactBeef(beefHex: string, txids: string[]): Promise<str
   }
 }
 
-/** Which tx spent this outpoint, if WhatsOnChain knows. */
+/** Which tx spent this outpoint; null when WhatsOnChain says none (404). Any other failure throws: it is not "unspent". */
 export async function spentBy(outpoint: string): Promise<string | null> {
   const [txid, vout] = outpoint.split('_');
   const r = await fetch(`${WOC}/tx/${txid}/${vout}/spent`, { cache: 'no-store', signal: AbortSignal.timeout(OUTSIDE_MS) }).catch(() => null);
-  if (!r?.ok) return null;
+  if (r?.status === 404) return null;
+  if (!r?.ok) throw new Error('The chain explorer isn’t answering. Try again in a minute.');
   const j = (await r.json().catch(() => null)) as { txid?: string } | null;
-  return j?.txid ?? null;
+  if (!j?.txid) throw new Error('The chain explorer isn’t answering. Try again in a minute.');
+  return j.txid;
 }

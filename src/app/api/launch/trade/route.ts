@@ -8,14 +8,15 @@
 import { NextResponse } from 'next/server';
 import { Beef, Transaction } from '@bsv/sdk';
 import { GRAD_SOLD, INDEX_FEE, MAX_BUY, MIN_BUY, quoteBuy, quoteSell } from '@/lib/launch/curve';
-import { bsv20Json, matchesPlan, p2pkh, tokenOut, type OutSpec, type TradePlan } from '@/lib/launch/shape';
+import { matchesPlan, p2pkh, tokenOut, type OutSpec, type TradePlan } from '@/lib/launch/shape';
 import { NO_TRADE, tradeRefusal } from '@/lib/launch/receipts';
 import { receiptsIssued } from '@/lib/launch/receiptsIssued';
 import { broadcast, compactBeef, configured, fundAddressOf, indexedTokenAmt, launchSigningOff, poolKey, rpc, signInput, spentBy, type CoinRow } from '@/lib/launch/server';
 import { LockBudget, RateLimiter, caps, clientIp, underCap } from '@/lib/launch/guard';
 import { reserveOutflowToday } from '@/lib/launch/limits';
 import { GATED_TRADE_STEPS, regionRefusal } from '@/lib/launch/region';
-import { NONE, woc } from '@/lib/wocServer';
+import { checkTradeTokens, sellerCoinList } from '@/lib/launch/tradeCoins';
+import { NONE, txHexBulk, woc } from '@/lib/wocServer';
 
 export const dynamic = 'force-dynamic';
 const LEASE_SECS = 90;
@@ -43,6 +44,8 @@ type Stored = TradePlan & {
   signed?: boolean;
 };
 
+/** The index is behind: a 503, so the page shows the message instead of retrying (it only retries a 409). */
+class IndexWaitError extends Error {}
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
 const isAddr = (a: unknown): a is string => typeof a === 'string' && /^1[1-9A-HJ-NP-Za-km-z]{25,34}$/.test(a);
 const isOutpoint = (o: unknown): o is string => typeof o === 'string' && /^[0-9a-f]{64}_\d+$/.test(o);
@@ -81,7 +84,7 @@ export async function POST(req: Request) {
     if (body.step === 'cancel') return await cancel(body);
     return bad('Unknown step.');
   } catch (e) {
-    return bad(e instanceof Error ? e.message : String(e), 500);
+    return bad(e instanceof Error ? e.message : String(e), e instanceof IndexWaitError ? 503 : 500);
   }
 }
 
@@ -131,6 +134,9 @@ async function prepare(b: Record<string, unknown>, ip: string) {
     if (!row.token_utxo || !row.beef) throw new Error('This coin’s pool is not ready yet.');
     const sold = BigInt(row.sold);
     const tokenAmt = BigInt(row.token_amt);
+    // A pool that has traded must still hold the tokens our records say, according to the token index.
+    if (row.token_utxo !== token && (await indexedTokenAmt(row.token_utxo, token)) !== tokenAmt)
+      throw new IndexWaitError('The token index hasn’t confirmed this coin’s pool yet. Nothing was signed; try again in a few minutes.');
     const reserve = BigInt(row.reserve_sats);
     const fundAddress = row.fund_address ?? (await fundAddressOf(token));
     const routeTo = row.route.kind === 'creator' ? (row.route.address ?? row.creator) : row.vault_address;
@@ -168,7 +174,7 @@ async function prepare(b: Record<string, unknown>, ip: string) {
       if (!row.reserve_utxo) throw new Error('Nothing has been bought on this curve yet.');
       const tokens = BigInt(Math.floor(Number(b.amount)));
       if (tokens <= BigInt(0)) throw new Error('Sell how many?');
-      const coins = Array.isArray(b.coins) ? b.coins.filter(isOutpoint).slice(0, 20) : [];
+      const coins = sellerCoinList(b.coins, inputs);
       let have = BigInt(0);
       for (const c of coins) {
         const amt = await indexedTokenAmt(c, token);
@@ -235,7 +241,7 @@ async function prepare(b: Record<string, unknown>, ip: string) {
     };
     const { beef: _omit, ...toStore } = plan;
     void _omit;
-    await rpc('tokenblaster_launch_set_quote', { p_lease: lease, p_quote: toStore });
+    if (!(await rpc<boolean>('tokenblaster_launch_set_quote', { p_lease: lease, p_quote: toStore }))) throw new Error('This quote expired. Quote again.');
     return NextResponse.json({ plan: { ...plan, trader: undefined, roles: undefined } });
   } catch (e) {
     leases.drop(lease);
@@ -251,37 +257,24 @@ async function leased(lease: unknown): Promise<{ row: CoinRow; plan: Stored }> {
   return { row, plan: row.lease_quote as unknown as Stored };
 }
 
-/** Every extra input/output must leave this coin's tokens alone (except the seller's own). */
-function checkTokens(tx: Transaction, plan: Stored): string | null {
-  for (let i = plan.inputs.length; i < tx.inputs.length; i++) {
-    const inp = tx.inputs[i];
-    const src = inp.sourceTransaction?.outputs[inp.sourceOutputIndex];
-    const op = `${inp.sourceTXID ?? inp.sourceTransaction?.id('hex')}_${inp.sourceOutputIndex}`;
-    const j = src ? bsv20Json(src.lockingScript.toHex()) : null;
-    const carries = j && (j.id === plan.tokenId || (j.op === 'deploy+mint' && op === plan.tokenId));
-    if (carries && !plan.sellerCoins.includes(op)) return 'The transaction spends tokens it was not quoted for.';
-    if (!src && plan.sellerCoins.includes(op)) return 'Missing history for your token coin.';
-  }
-  let extra = BigInt(0);
-  for (let i = plan.outputs.length; i < tx.outputs.length; i++) {
-    const j = bsv20Json(tx.outputs[i].lockingScript.toHex());
-    if (j?.id === plan.tokenId) extra += BigInt(j.amt ?? 0);
-  }
-  if (extra > BigInt(plan.allowedTokenOut)) return 'The transaction sends more of this coin than it spends.';
-  if (plan.side === 'sell') {
-    const spent = plan.sellerCoins.filter((c) => tx.inputs.some((inp) => `${inp.sourceTXID ?? inp.sourceTransaction?.id('hex')}_${inp.sourceOutputIndex}` === c));
-    if (spent.length !== plan.sellerCoins.length) return 'Your token coins are missing from the transaction.';
-  }
-  return null;
-}
-
 async function sign(b: Record<string, unknown>) {
   const { row, plan } = await leased(b.lease);
   if (plan.expires < Date.now()) throw new Error('This quote expired. Quote again.');
   const tx = Transaction.fromAtomicBEEF(Array.from(Buffer.from(String(b.tx ?? ''), 'hex')));
   const m = matchesPlan(tx, plan);
   if (!m.ok) throw new Error(`Refusing to sign: ${m.why}.`);
-  const why = checkTokens(tx, plan);
+  // A wallet may leave out the history of its own payment coins: read it from the chain (its txid is checked).
+  const missing = tx.inputs.slice(plan.inputs.length).filter((i) => !i.sourceTransaction && i.sourceTXID);
+  if (tx.inputs.length > 100 || missing.length > 10) throw new Error('Too many coins in one trade.');
+  if (missing.length) {
+    const hexes = await txHexBulk([...new Set(missing.map((i) => i.sourceTXID!))]);
+    for (const inp of missing) {
+      const hex = hexes.get(inp.sourceTXID!);
+      const src = hex ? Transaction.fromHex(hex) : null;
+      if (src?.id('hex') === inp.sourceTXID) inp.sourceTransaction = src!;
+    }
+  }
+  const why = checkTradeTokens(tx, plan);
   if (why) throw new Error(`Refusing to sign: ${why}`);
   // Daily reserve cap, enforced again right before the pool signs (prepare only fails fast).
   if (plan.side === 'sell' && !(await sellCapOk(BigInt(plan.quote.curveSats)))) throw new Error(CAP_HIT);
@@ -294,7 +287,8 @@ async function sign(b: Record<string, unknown>) {
     const key = poolKey(row.slot, i === 0 ? 'token' : 'reserve');
     spends[i] = await signInput(tx, i, key, src);
   }
-  await rpc('tokenblaster_launch_set_quote', { p_lease: plan.lease, p_quote: { ...plan, beef: undefined, signed: true } });
+  // No signature leaves unless the ledger has recorded, inside the lease, that this trade was signed.
+  if (!(await rpc<boolean>('tokenblaster_launch_set_quote', { p_lease: plan.lease, p_quote: { ...plan, beef: undefined, signed: true } }))) throw new Error('This quote expired. Quote again.');
   return NextResponse.json({ spends });
 }
 
