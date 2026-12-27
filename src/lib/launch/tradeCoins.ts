@@ -55,10 +55,12 @@ export function checkTradeTokens(tx: Transaction, plan: TokenPlan): string | nul
   if (spent.size !== own.size) return 'Your token coins are missing from the transaction.';
   if (plan.side === 'sell' && !spent.size) return 'Your token coins are missing from the transaction.';
   let extra = BigInt(0);
+  let tokenOuts = 0;
   for (const o of tx.outputs.slice(plan.outputs.length)) {
     const amt = walletTokenAmount(o.lockingScript.toHex(), plan.tokenId);
     if (amt === null) return 'The transaction has an output this trade does not allow.';
     extra += amt;
+    if (amt > BigInt(0) && ++tokenOuts > 1) return 'Token change must be one output.';
   }
   if (extra > BigInt(plan.allowedTokenOut)) return 'The transaction sends more of this coin than it spends.';
   return null;

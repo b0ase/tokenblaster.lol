@@ -16,7 +16,7 @@ import { LockBudget, RateLimiter, caps, clientIp, underCap } from '@/lib/launch/
 import { reserveOutflowToday } from '@/lib/launch/limits';
 import { GATED_TRADE_STEPS, regionRefusal } from '@/lib/launch/region';
 import { checkTradeTokens, sellerCoinList } from '@/lib/launch/tradeCoins';
-import { NONE, txHexCached, woc } from '@/lib/wocServer';
+import { NONE, txHexBulk, woc } from '@/lib/wocServer';
 
 export const dynamic = 'force-dynamic';
 const LEASE_SECS = 90;
@@ -44,8 +44,8 @@ type Stored = TradePlan & {
   signed?: boolean;
 };
 
-/** Not now, but soon: both clients wait and try again on a 409. */
-class BusyError extends Error {}
+/** The index is behind: a 503, so the page shows the message instead of retrying (it only retries a 409). */
+class IndexWaitError extends Error {}
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
 const isAddr = (a: unknown): a is string => typeof a === 'string' && /^1[1-9A-HJ-NP-Za-km-z]{25,34}$/.test(a);
 const isOutpoint = (o: unknown): o is string => typeof o === 'string' && /^[0-9a-f]{64}_\d+$/.test(o);
@@ -84,7 +84,7 @@ export async function POST(req: Request) {
     if (body.step === 'cancel') return await cancel(body);
     return bad('Unknown step.');
   } catch (e) {
-    return bad(e instanceof Error ? e.message : String(e), e instanceof BusyError ? 409 : 500);
+    return bad(e instanceof Error ? e.message : String(e), e instanceof IndexWaitError ? 503 : 500);
   }
 }
 
@@ -136,7 +136,7 @@ async function prepare(b: Record<string, unknown>, ip: string) {
     const tokenAmt = BigInt(row.token_amt);
     // A pool that has traded must still hold the tokens our records say, according to the token index.
     if (row.token_utxo !== token && (await indexedTokenAmt(row.token_utxo, token)) !== tokenAmt)
-      throw new BusyError('The token index hasn’t confirmed this coin’s pool yet. Nothing was signed; try again in a few minutes.');
+      throw new IndexWaitError('The token index hasn’t confirmed this coin’s pool yet. Nothing was signed; try again in a few minutes.');
     const reserve = BigInt(row.reserve_sats);
     const fundAddress = row.fund_address ?? (await fundAddressOf(token));
     const routeTo = row.route.kind === 'creator' ? (row.route.address ?? row.creator) : row.vault_address;
@@ -264,11 +264,15 @@ async function sign(b: Record<string, unknown>) {
   const m = matchesPlan(tx, plan);
   if (!m.ok) throw new Error(`Refusing to sign: ${m.why}.`);
   // A wallet may leave out the history of its own payment coins: read it from the chain (its txid is checked).
-  if (tx.inputs.length > 100) throw new Error('Too many coins in one trade.');
-  for (const inp of tx.inputs.slice(plan.inputs.length)) {
-    if (inp.sourceTransaction || !inp.sourceTXID) continue;
-    const src = Transaction.fromHex(await txHexCached(inp.sourceTXID));
-    if (src.id('hex') === inp.sourceTXID) inp.sourceTransaction = src;
+  const missing = tx.inputs.slice(plan.inputs.length).filter((i) => !i.sourceTransaction && i.sourceTXID);
+  if (tx.inputs.length > 100 || missing.length > 10) throw new Error('Too many coins in one trade.');
+  if (missing.length) {
+    const hexes = await txHexBulk([...new Set(missing.map((i) => i.sourceTXID!))]);
+    for (const inp of missing) {
+      const hex = hexes.get(inp.sourceTXID!);
+      const src = hex ? Transaction.fromHex(hex) : null;
+      if (src?.id('hex') === inp.sourceTXID) inp.sourceTransaction = src!;
+    }
   }
   const why = checkTradeTokens(tx, plan);
   if (why) throw new Error(`Refusing to sign: ${why}`);

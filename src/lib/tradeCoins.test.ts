@@ -65,7 +65,7 @@ test('token change can’t exceed what is left, or be written in a way we can’
   const p = sellPlan([at(userTx, 0)]);
   const go = (...extra: string[]) => checkTradeTokens(build(p, [[userTx, 0]], extra), p);
   assert.match(String(go(tokenOut(ID, BigInt(41), user))), /more of this coin/);
-  assert.match(String(go(tokenOut(ID, BigInt(30), user), tokenOut(ID, BigInt(11), user))), /more of this coin/);
+  assert.match(String(go(tokenOut(ID, BigInt(30), user), tokenOut(ID, BigInt(10), user))), /one output/);
   const two = tokenOut(ID, BigInt(1), user).slice(0, -50) + tokenOut(ID, BigInt(500), user);
   assert.match(String(go(two)), /does not allow/);
   assert.equal(walletTokenAmount(tokenOut(ID, BigInt(40), user), ID), BigInt(40));

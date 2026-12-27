@@ -146,5 +146,6 @@ export async function spentBy(outpoint: string): Promise<string | null> {
   if (r?.status === 404) return null;
   if (!r?.ok) throw new Error('The chain explorer isn’t answering. Try again in a minute.');
   const j = (await r.json().catch(() => null)) as { txid?: string } | null;
-  return j?.txid ?? null;
+  if (!j?.txid) throw new Error('The chain explorer isn’t answering. Try again in a minute.');
+  return j.txid;
 }
