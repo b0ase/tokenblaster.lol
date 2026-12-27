@@ -63,3 +63,10 @@ export function checkTradeTokens(tx: Transaction, plan: TokenPlan): string | nul
   if (extra > BigInt(plan.allowedTokenOut)) return 'The transaction sends more of this coin than it spends.';
   return null;
 }
+
+/** The index's answer about one coin: its tokens only if valid (status 1; 0 = pending, -1 = invalid) and unspent. */
+export function validTokenAmt(answer: unknown, outpoint: string, id: string): bigint | null {
+  const c = answer as { outpoint?: string; id?: string; amt?: string | number; status?: number; spend?: string | null } | null;
+  if (!c || c.outpoint !== outpoint || c.id !== id || c.status !== 1 || c.spend) return null;
+  return /^[1-9]\d*$/.test(String(c.amt)) ? BigInt(String(c.amt)) : null;
+}

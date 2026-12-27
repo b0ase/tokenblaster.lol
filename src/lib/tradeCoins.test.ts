@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LockingScript, PrivateKey, Transaction } from '@bsv/sdk';
 import { p2pkh, tokenOut } from './launch/shape';
-import { checkTradeTokens, sellerCoinList, walletTokenAmount, type TokenPlan } from './launch/tradeCoins';
+import { checkTradeTokens, sellerCoinList, validTokenAmt, walletTokenAmount, type TokenPlan } from './launch/tradeCoins';
 
 const ID = `${'ab'.repeat(32)}_1`;
 const pool = PrivateKey.fromRandom().toAddress();
@@ -97,4 +97,12 @@ test('only a final transaction is signed', () => {
   t.lockTime = 0;
   t.inputs[2].sequence = 1;
   assert.match(String(checkTradeTokens(t, p)), /not final/);
+});
+
+test('the index must call this exact coin valid and unspent', () => {
+  const o = at(userTx, 0);
+  const ok = { outpoint: o, id: ID, amt: '100', status: 1, spend: '' };
+  assert.equal(validTokenAmt(ok, o, ID), BigInt(100));
+  for (const bad of [null, {}, { ...ok, status: 0 }, { ...ok, status: -1 }, { ...ok, spend: 'ab' }, { ...ok, id: 'x' }, { ...ok, outpoint: 'x' }, { ...ok, amt: '1e3' }])
+    assert.equal(validTokenAmt(bad, o, ID), null);
 });
