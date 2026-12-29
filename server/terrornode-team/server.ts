@@ -23,7 +23,7 @@
  * Big matches (26 Oct, launch 1 Nov): 64 a room (co-op) or 32 v 32. Past 16 players every socket gets its own
  * interest-managed snapshot (match.ts snapParts/snapFor: nearby players and Erobots, the boss, room counters
  * including ROOM TX/SEC), built from pieces serialised once a tick; spectators get the whole match.
- * Env: PORT (8787), PUBLIC_SITE (https://tokenblaster.lol, for invite links), ALLOW_ORIGINS (comma list; empty = any).
+ * Env: PORT (8787), HOST (127.0.0.1), PUBLIC_SITE (https://tokenblaster.lol, for invite links), ALLOW_ORIGINS (comma list; empty = any).
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { randomBytes, randomInt } from 'node:crypto';
@@ -73,6 +73,8 @@ const botSize = new Map<Match, number>();
 const seats = (m: Match) => botSize.get(m) ?? 0;
 
 const PORT = Number(process.env.PORT || 8787);
+// This machine only: players come in through nginx (docs/terrornode-team.md).
+const HOST = process.env.HOST || '127.0.0.1';
 const SITE = process.env.PUBLIC_SITE || 'https://tokenblaster.lol';
 const ORIGINS = (process.env.ALLOW_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
 const MAX_MATCHES = 200;
@@ -404,4 +406,4 @@ function step() {
 }
 setTimeout(step, STEP);
 
-http.listen(PORT, () => console.log(`[terrornode-team] listening on :${PORT} (${TICK_HZ} Hz)`));
+http.listen(PORT, HOST, () => console.log(`[terrornode-team] listening on ${HOST}:${PORT} (${TICK_HZ} Hz)`));
